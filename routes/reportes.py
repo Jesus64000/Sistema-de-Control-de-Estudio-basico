@@ -201,7 +201,7 @@ def certificados_lote():
 
 
 @reportes_bp.route("/excel/nomina", methods=["GET"])
-@roles_required("admin", "operador")
+@roles_required("admin")
 def excel_nomina():
     raw_pid = request.args.get("id_periodo")
     if raw_pid == "0":
@@ -239,7 +239,7 @@ def excel_nomina():
 
 
 @reportes_bp.route("/excel/matricula-inicial", methods=["GET"])
-@roles_required("admin", "operador")
+@roles_required("admin")
 def excel_matricula_inicial_multiple():
     periodo, _, _, _ = resolver_periodo_consulta(
         request.args.get("id_periodo", type=int),
@@ -276,7 +276,7 @@ def excel_matricula_inicial_multiple():
 
 
 @reportes_bp.route("/excel/matricula-inicial/<int:id_seccion>", methods=["GET"])
-@roles_required("admin", "operador")
+@roles_required("admin")
 def excel_matricula_inicial(id_seccion: int):
     sec = obtener_seccion_por_id(id_seccion)
     if not sec:

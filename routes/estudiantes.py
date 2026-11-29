@@ -1,4 +1,7 @@
+import io
 import json
+import os
+import zipfile
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, session, url_for
 from services.academico_service import (
     listar_grados,
@@ -62,7 +65,7 @@ def index():
     else:
         estado = "activo"
 
-    inscripciones = listar_directorio_estudiantes(
+    inscripciones_todas = listar_directorio_estudiantes(
         id_periodo=id_periodo_sel or None,
         filtro=filtro,
         id_nivel=id_nivel,
@@ -70,6 +73,24 @@ def index():
         id_seccion=id_seccion,
         estado=estado,
     )
+
+    per_page = request.args.get("per_page", 25, type=int)
+    if per_page not in (25, 50, 100):
+        per_page = 25
+    total_registros = len(inscripciones_todas)
+    total_paginas = max(1, (total_registros + per_page - 1) // per_page)
+    page = request.args.get("page", 1, type=int)
+    page = max(1, min(page, total_paginas))
+    inicio_idx = (page - 1) * per_page
+    inscripciones = inscripciones_todas[inicio_idx : inicio_idx + per_page]
+
+    # Rango compacto de páginas con elipsis (None)
+    paginas_rango = []
+    for p in range(1, total_paginas + 1):
+        if p == 1 or p == total_paginas or abs(p - page) <= 2:
+            paginas_rango.append(p)
+        elif paginas_rango and paginas_rango[-1] is not None:
+            paginas_rango.append(None)
 
     secciones_consulta = listar_secciones(id_periodo_sel) if id_periodo_sel else []
     secciones_activas = (
@@ -88,6 +109,13 @@ def index():
         id_periodo_sel=id_periodo_sel,
         solo_lectura=solo_lectura,
         inscripciones=inscripciones,
+        total_registros=total_registros,
+        page=page,
+        per_page=per_page,
+        total_paginas=total_paginas,
+        paginas_rango=paginas_rango,
+        inicio_reg=inicio_idx + 1 if total_registros else 0,
+        fin_reg=min(inicio_idx + per_page, total_registros),
         resumen=resumen,
         total_retirados=resumen["retirados"],
         niveles=listar_niveles(),
@@ -230,35 +258,70 @@ def guardar():
 
 
 @estudiantes_bp.route("/importar-excel", methods=["POST"])
-@roles_required("admin", "operador")
+@roles_required("admin")
 def importar_excel():
     periodo = obtener_periodo_activo()
     if not periodo:
         flash("No hay período escolar activo.", "error")
         return redirect(url_for("estudiantes.index"))
-    archivo = request.files.get("archivo")
-    if not archivo or not archivo.filename.lower().endswith(".xlsx"):
+    archivos = [a for a in request.files.getlist("archivo") if a and a.filename]
+    if not archivos:
         flash("Debe seleccionar un archivo Excel (.xlsx) válido.", "error")
         return redirect(url_for("estudiantes.index"))
+
     id_sec = request.form.get("id_seccion", type=int)
-    try:
-        res = importar_nomina_excel(archivo.stream, periodo["id"], id_seccion_fija=id_sec or None)
-        if res["procesados"] == 0:
-            flash("No se encontraron estudiantes válidos para importar en el archivo.", "error")
-        else:
-            flash(
-                f"Importación completada: {res['procesados']} estudiante(s) procesado(s) "
-                f"en {len(res['secciones'])} hoja(s) ({res['sin_cedula']} sin cédula con código SC, "
-                f"{res['omitidos']} omitidos).",
-                "success",
-            )
-        advs = res.get("advertencias") or []
-        if advs:
-            muestra = "; ".join(advs[:4])
-            extra = f" (+{len(advs) - 4} más)" if len(advs) > 4 else ""
+    total_proc = 0
+    total_sc = 0
+    total_omit = 0
+    hojas = []
+    advs = []
+    errores_archivo = []
+
+    for archivo in archivos:
+        nombre = os.path.basename(archivo.filename)
+        if nombre.startswith("~$"):
+            if len(archivos) == 1:
+                flash(
+                    f"El archivo '{nombre}' es un archivo temporal de Excel. Seleccione el archivo .xlsx original.",
+                    "error",
+                )
+                return redirect(url_for("estudiantes.index"))
+            continue
+        if not nombre.lower().endswith(".xlsx"):
+            errores_archivo.append(f"'{nombre}' no es .xlsx")
+            continue
+        datos = archivo.read()
+        buf = io.BytesIO(datos)
+        if not zipfile.is_zipfile(buf):
+            errores_archivo.append(f"'{nombre}' no es un .xlsx válido o está dañado")
+            continue
+        buf.seek(0)
+        try:
+            res = importar_nomina_excel(buf, periodo["id"], id_seccion_fija=id_sec or None)
+            total_proc += res["procesados"]
+            total_sc += res["sin_cedula"]
+            total_omit += res["omitidos"]
+            hojas.extend(res["secciones"])
+            advs.extend(res.get("advertencias") or [])
+        except Exception as err:
+            errores_archivo.append(f"'{nombre}': {err}")
+
+    if total_proc == 0:
+        detalle = errores_archivo[0] if errores_archivo else (advs[0] if advs else "")
+        sufijo = f" ({detalle})" if detalle else ""
+        flash(f"No se encontraron estudiantes válidos para importar.{sufijo}", "error")
+    else:
+        flash(
+            f"Importación completada: {total_proc} estudiante(s) procesado(s) "
+            f"en {len(hojas)} hoja(s) ({total_sc} sin cédula con código SC, "
+            f"{total_omit} omitidos).",
+            "success",
+        )
+        if advs or errores_archivo:
+            todas = errores_archivo + advs
+            muestra = "; ".join(todas[:4])
+            extra = f" (+{len(todas) - 4} más)" if len(todas) > 4 else ""
             flash(f"Advertencias de importación: {muestra}{extra}", "error")
-    except Exception as err:
-        flash(f"Error al importar nómina: {err}", "error")
     return redirect(url_for("estudiantes.index"))
 
 

@@ -11,7 +11,7 @@
           {% if periodo %}Matrícula {{ periodo.nombre }}{% else %}Directorio General de Estudiantes{% endif %}
         </h2>
         <span id="contador-estudiantes" class="tabular-nums px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
-          {{ inscripciones|length }} mostrados
+          {{ total_registros }} estudiante{{ 's' if total_registros != 1 else '' }}
         </span>
         {% if resumen.sin_inscribir > 0 and periodo %}
         <a href="{{ url_for('estudiantes.index', id_periodo=id_periodo_sel, estado='sin_inscribir') }}" class="tabular-nums px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-black dark:text-white border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">
@@ -31,6 +31,7 @@
       </div>
 
       <div class="flex flex-wrap gap-2">
+        {% if usuario_actual and usuario_actual.rol == 'admin' %}
         {% if id_seccion %}
         <a href="{{ url_for('reportes.excel_matricula_inicial', id_seccion=id_seccion, id_periodo=id_periodo_sel) }}" class="btn px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 text-xs font-semibold">
           Matrícula Inicial (MPPE)
@@ -47,6 +48,7 @@
         <button type="button" onclick="abrirModal('modal-importar-nomina')" class="btn px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
           Importar Excel
         </button>
+        {% endif %}
         {% endif %}
         {% if periodos_origen and periodo_activo and not periodo_activo.cerrado %}
         <button type="button" onclick="abrirModalProsecucion()" class="btn px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-200 text-xs font-semibold">
@@ -127,9 +129,11 @@
         <button type="button" onclick="limpiarSeleccion()" class="text-blue-700 dark:text-blue-400 hover:underline font-medium">Deseleccionar</button>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        {% if usuario_actual and usuario_actual.rol == 'admin' %}
         <a id="btn-sel-excel" href="#" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
           Exportar Excel
         </a>
+        {% endif %}
         <a id="btn-sel-ver-cert" href="#" class="hidden px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-200 font-semibold">
           Ver Certificado
         </a>
@@ -260,6 +264,54 @@
         <p class="text-xs text-black dark:text-white opacity-70 mt-0.5">Prueba con otra cédula, nombre o borra el texto de búsqueda.</p>
       </div>
     </div>
+    {% if total_registros > 0 %}
+    <div class="px-5 py-3 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-3">
+        <span class="tabular-nums text-black dark:text-white opacity-80">
+          Mostrando <b>{{ inicio_reg }}–{{ fin_reg }}</b> de <b>{{ total_registros }}</b>
+        </span>
+        <form method="GET" class="inline-flex items-center gap-1.5">
+          <input type="hidden" name="id_periodo" value="{{ id_periodo_sel }}">
+          <input type="hidden" name="q" value="{{ filtro }}">
+          <input type="hidden" name="id_nivel" value="{{ id_nivel or '' }}">
+          <input type="hidden" name="id_grado" value="{{ id_grado or '' }}">
+          <input type="hidden" name="id_seccion" value="{{ id_seccion or '' }}">
+          <input type="hidden" name="estado" value="{{ estado }}">
+          <label for="sel-per-page" class="opacity-75">Por página:</label>
+          <select id="sel-per-page" name="per_page" onchange="this.form.submit()" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+            {% for n in (25, 50, 100) %}
+            <option value="{{ n }}" {{ 'selected' if per_page == n }}>{{ n }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+      {% if total_paginas > 1 %}
+      <nav class="flex items-center gap-1" aria-label="Paginación">
+        {% if page > 1 %}
+        <a href="{{ url_for('estudiantes.index', id_periodo=id_periodo_sel, q=filtro, id_nivel=id_nivel or '', id_grado=id_grado or '', id_seccion=id_seccion or '', estado=estado, per_page=per_page, page=page-1) }}" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">Anterior</a>
+        {% else %}
+        <span class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 opacity-40">Anterior</span>
+        {% endif %}
+
+        {% for p in paginas_rango %}
+          {% if p is none %}
+          <span class="px-1.5 opacity-60">…</span>
+          {% elif p == page %}
+          <span class="tabular-nums px-2.5 py-1 rounded-lg bg-blue-700 text-white font-semibold">{{ p }}</span>
+          {% else %}
+          <a href="{{ url_for('estudiantes.index', id_periodo=id_periodo_sel, q=filtro, id_nivel=id_nivel or '', id_grado=id_grado or '', id_seccion=id_seccion or '', estado=estado, per_page=per_page, page=p) }}" class="tabular-nums px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">{{ p }}</a>
+          {% endif %}
+        {% endfor %}
+
+        {% if page < total_paginas %}
+        <a href="{{ url_for('estudiantes.index', id_periodo=id_periodo_sel, q=filtro, id_nivel=id_nivel or '', id_grado=id_grado or '', id_seccion=id_seccion or '', estado=estado, per_page=per_page, page=page+1) }}" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium">Siguiente</a>
+        {% else %}
+        <span class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 opacity-40">Siguiente</span>
+        {% endif %}
+      </nav>
+      {% endif %}
+    </div>
+    {% endif %}
     {% else %}
     <div class="flex flex-col items-center justify-center text-center py-6 px-4">
       <div class="p-3 rounded-full bg-slate-100 dark:bg-slate-800 text-black dark:text-white opacity-70 mb-2">
@@ -297,8 +349,8 @@
 
 <!-- Modal Editar Estudiante (incluye cedula, cambio de seccion y Retirar/Reactivar) -->
 <div id="modal-importar-nomina" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
-    <div class="px-5 py-4 bg-blue-700 text-white flex items-center justify-between">
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-lg shadow-2xl">
+    <div class="px-5 py-4 bg-blue-700 text-white rounded-t-xl flex items-center justify-between">
       <div>
         <h3 class="text-sm font-bold">Importar Nómina desde Excel (.xlsx)</h3>
         <p class="text-xs text-blue-100">Compatible con planillas de Matrícula Inicial (1.º a 5.º Año).</p>
@@ -308,17 +360,45 @@
     <form method="POST" action="{{ url_for('estudiantes.importar_excel') }}" enctype="multipart/form-data" class="p-5 space-y-4">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
       <div>
-        <label for="imp-archivo" class="block text-xs font-semibold mb-1">Archivo Excel (.xlsx) *</label>
-        <input id="imp-archivo" type="file" name="archivo" accept=".xlsx" required class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300 file:font-semibold">
+        <label for="imp-archivo" class="block text-xs font-semibold mb-1">Archivo(s) Excel (.xlsx) *</label>
+        <input id="imp-archivo" type="file" name="archivo" accept=".xlsx" multiple required class="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300 file:font-semibold">
       </div>
       <div>
-        <label for="imp-seccion" class="block text-xs font-semibold mb-1">Sección de Destino</label>
-        <select id="imp-seccion" name="id_seccion" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
-          <option value="">Detectar automáticamente por hoja (para archivos con varias secciones)</option>
-          {% for s in secciones %}
-          <option value="{{ s.id }}">{{ s.nivel_nombre }} · {{ s.grado_nombre }} "{{ s.nombre }}"</option>
-          {% endfor %}
-        </select>
+        <label for="imp-seccion-btn" class="block text-xs font-semibold mb-1">Sección de Destino</label>
+        <input type="hidden" id="imp-seccion" name="id_seccion" value="">
+        <div id="imp-seccion-wrap" class="relative">
+          <button
+            type="button"
+            id="imp-seccion-btn"
+            onclick="alternarDropdownImportar(event)"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-left flex items-center justify-between gap-2"
+          >
+            <span id="imp-seccion-label" class="truncate">Detectar automáticamente por hoja (para archivos con varias secciones)</span>
+            <svg class="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div
+            id="imp-seccion-menu"
+            style="max-height:14rem;overflow-y:auto;"
+            class="hidden absolute left-0 right-0 mt-1 z-50 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg shadow-xl divide-y divide-slate-200 dark:divide-slate-700 text-xs"
+          >
+            <button
+              type="button"
+              onclick="seleccionarSeccionImportar('', 'Detectar automáticamente por hoja (para archivos con varias secciones)')"
+              class="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-slate-700 font-medium"
+            >
+              Detectar automáticamente por hoja (para archivos con varias secciones)
+            </button>
+            {% for s in secciones %}
+            <button
+              type="button"
+              onclick='seleccionarSeccionImportar({{ s.id|tojson }}, {{ (s.nivel_nombre ~ " · " ~ s.grado_nombre ~ " \"" ~ s.nombre ~ "\"")|tojson }})'
+              class="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-slate-700"
+            >
+              {{ s.nivel_nombre }} · {{ s.grado_nombre }} "{{ s.nombre }}"
+            </button>
+            {% endfor %}
+          </div>
+        </div>
         <p class="text-[11px] opacity-70 mt-1">Los estudiantes sin cédula ("NO TIENE") recibirán un código provisional <b>SC-XXXX</b>.</p>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -1255,5 +1335,28 @@
     if (primerVal) sel.value = primerVal;
     abrirModal('modal-trasladar-seccion');
   }
+
+  function alternarDropdownImportar(ev) {
+    if (ev) ev.stopPropagation();
+    const menu = document.getElementById('imp-seccion-menu');
+    if (menu) menu.classList.toggle('hidden');
+  }
+
+  function seleccionarSeccionImportar(val, label) {
+    const inp = document.getElementById('imp-seccion');
+    const lbl = document.getElementById('imp-seccion-label');
+    const menu = document.getElementById('imp-seccion-menu');
+    if (inp) inp.value = val;
+    if (lbl) lbl.textContent = label;
+    if (menu) menu.classList.add('hidden');
+  }
+
+  document.addEventListener('click', function(e) {
+    const wrap = document.getElementById('imp-seccion-wrap');
+    const menu = document.getElementById('imp-seccion-menu');
+    if (wrap && menu && !wrap.contains(e.target)) {
+      menu.classList.add('hidden');
+    }
+  });
 </script>
 {% endblock %}
